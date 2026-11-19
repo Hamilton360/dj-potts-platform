@@ -1,43 +1,46 @@
-import { ArrowRight, CalendarDays, Disc3, Headphones, Menu, Music2, ShieldCheck, Sparkles, X } from "lucide-react";
 import { useState } from "react";
+import { ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, Disc3, Headphones, Menu, Music2, ShieldCheck, Sparkles, X } from "lucide-react";
 
-const eventTypes = ["Weddings", "Birthdays", "Private Parties", "School Events", "Clubs & Nightlife", "Corporate Events"];
+const eventTypes = ["Birthday", "Private party", "Wedding", "School event", "Club / nightlife", "Community event", "Corporate event", "Other"];
+const initialForm = { fullName:"", email:"", phone:"", eventType:"", eventDate:"", startTime:"", endTime:"", venueName:"", venueAddress:"", guestCount:"", setting:"", musicPreferences:"", equipmentNeeds:"", specialRequests:"" };
+
+function BookingForm({ onBack }: { onBack: () => void }) {
+  const [form, setForm] = useState(initialForm);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{referenceCode?:string;error?:string}|null>(null);
+  const update = (key: keyof typeof initialForm, value: string) => setForm(old => ({...old,[key]:value}));
+  const minimumDate = new Date(Date.now() + 30 * 86400000).toISOString().slice(0,10);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setResult(null);
+    try {
+      const response = await fetch("/api/booking-requests", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(form) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "We couldn't submit your request. Please try again.");
+      setResult({referenceCode:data.referenceCode}); setForm(initialForm);
+    } catch (error) { setResult({error:error instanceof Error ? error.message : "Something went wrong."}); }
+    finally { setBusy(false); }
+  }
+  if (result?.referenceCode) return <main className="form-page"><div className="form-shell success"><CheckCircle2 size={48}/><div className="eyebrow">REQUEST RECEIVED</div><h1>You're on<br/><em>our radar.</em></h1><p>Your booking request was submitted successfully. DJ Potts will review the details. Your date is not confirmed until your quote, agreement, and deposit are completed.</p><div className="reference">REFERENCE <b>{result.referenceCode}</b></div><button className="button button-light" onClick={onBack}>Back to website <ArrowRight size={16}/></button></div></main>;
+  return <main className="form-page"><div className="form-top"><button className="back-link" onClick={onBack}><ArrowLeft size={16}/> Back to DJ Potts</button><span className="form-brand">DJ <b>POTTS</b></span></div><div className="form-shell"><div className="eyebrow">LET'S PLAN SOMETHING GREAT</div><h1>Tell us about<br/><em>your event.</em></h1><p className="form-intro">Share a few details and we'll review your request and prepare a custom quote. Requests must be submitted at least 30 days before your event.</p>{result?.error && <div className="form-error" role="alert">{result.error}</div>}<form onSubmit={submit}>
+    <h2>01 / YOUR DETAILS</h2><div className="form-grid"><label>Full name<input required autoComplete="name" value={form.fullName} onChange={e=>update("fullName",e.target.value)} /></label><label>Email address<input required type="email" autoComplete="email" value={form.email} onChange={e=>update("email",e.target.value)} /></label><label>Phone number<input required type="tel" autoComplete="tel" value={form.phone} onChange={e=>update("phone",e.target.value)} /></label><label>Type of event<select required value={form.eventType} onChange={e=>update("eventType",e.target.value)}><option value="">Select event type</option>{eventTypes.map(x=><option key={x}>{x}</option>)}</select></label></div>
+    <h2>02 / EVENT DETAILS</h2><div className="form-grid"><label>Event date<input required type="date" min={minimumDate} value={form.eventDate} onChange={e=>update("eventDate",e.target.value)} /></label><label>Venue / location name<input required value={form.venueName} onChange={e=>update("venueName",e.target.value)} /></label><label className="full">Venue address<input required value={form.venueAddress} onChange={e=>update("venueAddress",e.target.value)} /></label><label>Start time<input required type="time" value={form.startTime} onChange={e=>update("startTime",e.target.value)} /></label><label>End time<input required type="time" value={form.endTime} onChange={e=>update("endTime",e.target.value)} /></label><label>Expected guests<input required type="number" min="1" max="10000" value={form.guestCount} onChange={e=>update("guestCount",e.target.value)} /></label><label>Event setting<select required value={form.setting} onChange={e=>update("setting",e.target.value)}><option value="">Select setting</option><option>Indoor</option><option>Outdoor</option><option>Both</option><option>Not sure yet</option></select></label></div>
+    <h2>03 / THE VIBE</h2><div className="form-grid"><label className="full">Music preferences<textarea rows={3} value={form.musicPreferences} onChange={e=>update("musicPreferences",e.target.value)} placeholder="Genres, must-play songs, artists, do-not-play list..." /></label><label className="full">Equipment or setup needs<textarea rows={2} value={form.equipmentNeeds} onChange={e=>update("equipmentNeeds",e.target.value)} placeholder="Sound, microphones, lighting, special setup..." /></label><label className="full">Anything else we should know?<textarea rows={3} value={form.specialRequests} onChange={e=>update("specialRequests",e.target.value)} /></label></div>
+    <div className="form-notice"><ShieldCheck size={18}/><span>Submitting this form is a booking inquiry only. It does not reserve or confirm your date. DJ Potts will contact you after reviewing your request.</span></div><button className="button button-light submit-button" disabled={busy}>{busy ? "Submitting request..." : "Submit booking request"} <ArrowRight size={17}/></button>
+  </form></div><footer className="form-footer">DJ POTTS · NEW JERSEY & SURROUNDING AREAS</footer></main>;
+}
 
 export default function App() {
+  const [booking, setBooking] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  return (
-    <main>
-      <div className="ambient ambient-one" /><div className="ambient ambient-two" />
-      <header className="site-header">
-        <a className="wordmark" href="#"><span className="mark"><Disc3 size={22} /></span><span>DJ <b>POTTS</b><small>YOUR EVENT. YOUR SOUNDTRACK.</small></span></a>
-        <button className="menu-toggle" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle navigation">{menuOpen ? <X /> : <Menu />}</button>
-        <nav className={menuOpen ? "nav-links open" : "nav-links"}>
-          <a href="#experience" onClick={() => setMenuOpen(false)}>Experience</a><a href="#events" onClick={() => setMenuOpen(false)}>Events</a><a href="#about" onClick={() => setMenuOpen(false)}>About</a>
-          <a className="nav-cta" href="#booking" onClick={() => setMenuOpen(false)}>Check availability <ArrowRight size={16} /></a>
-        </nav>
-      </header>
-      <section className="hero">
-        <div className="hero-copy">
-          <div className="eyebrow"><span /> NEW JERSEY DJ & EVENT ENTERTAINMENT</div>
-          <h1>Make it a night<br />they <em>never forget.</em></h1>
-          <p className="hero-lede">The right music changes everything. Bring the energy, the atmosphere, and the soundtrack your event deserves.</p>
-          <div className="hero-actions"><a className="button button-primary" href="#booking">Plan your event <ArrowRight size={17} /></a><a className="text-link" href="#experience"><span className="play-icon">▶</span> Discover the experience</a></div>
-          <div className="hero-proof"><div className="proof-icon"><Headphones size={18}/></div><span><b>Every crowd. Every moment.</b><small>One unforgettable experience.</small></span></div>
-        </div>
-        <div className="hero-visual" aria-label="DJ performance visual placeholder">
-          <div className="visual-glow" /><div className="visual-ring ring-one" /><div className="visual-ring ring-two" />
-          <div className="visual-center"><Disc3 size={112} strokeWidth={0.8}/><span>THE<br/>SOUND<br/><b>OF YOUR<br/>NIGHT.</b></span></div>
-          <div className="visual-tag tag-top"><span className="live-dot" /> THE ENERGY IS HERE</div><div className="visual-tag tag-bottom"><Music2 size={15}/> SOUND. LIGHTS. MOMENTS.</div>
-          <div className="equalizer"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div>
-        </div>
-        <div className="hero-scroll">SCROLL TO EXPLORE <span /></div>
-      </section>
-      <section className="ticker"><div>{["GOOD MUSIC","BIG ENERGY","UNFORGETTABLE MOMENTS","YOUR NIGHT, YOUR WAY"].map((item) => <span key={item}>{item}<b>✳</b></span>)}</div></section>
-      <section className="section intro" id="experience"><div className="section-kicker">01 / THE EXPERIENCE</div><div><h2>More than music.<br/><em>It's your moment.</em></h2><p>From the first song to the final encore, DJ Potts brings a tailored soundtrack and a room full of energy to every celebration. No copy-and-paste playlists. Just the right vibe for your people.</p></div></section>
-      <section className="section events" id="events"><div className="section-heading"><div><div className="section-kicker">02 / MADE FOR YOUR MOMENT</div><h2>Whatever you're<br/><em>celebrating.</em></h2></div><p>Every event has its own rhythm. Let's find yours.</p></div><div className="event-grid">{eventTypes.map((event, i) => <article className="event-card" key={event}><span>0{i+1}</span><h3>{event}</h3><ArrowRight size={18}/></article>)}</div></section>
-      <section className="feature" id="about"><div className="feature-art"><div className="feature-disc"><Disc3 size={150}/></div><span className="feature-stamp">DJ POTTS<br/>LIVE & LOUD</span></div><div className="feature-copy"><div className="section-kicker">03 / THE DJ POTTS DIFFERENCE</div><h2>Your crowd.<br/><em>Your sound.</em><br/>Your night.</h2><p>Every detail matters: the music, the flow, the transitions, the moments that bring everyone together. Your event gets a personalized approach from planning through the last track.</p><div className="feature-points"><span><ShieldCheck/> Thoughtful planning</span><span><Sparkles/> Crowd-focused energy</span><span><Music2/> A soundtrack made for you</span></div></div></section>
-      <section className="booking" id="booking"><div className="booking-orb"><CalendarDays size={54}/></div><div className="section-kicker">04 / LET'S MAKE IT HAPPEN</div><h2>Your date.<br/><em>Our next great night.</em></h2><p>Tell us what you're planning. We'll review the details and put together a custom quote for your event.</p><a className="button button-primary" href="mailto:hello@djpotts.com?subject=DJ%20Potts%20Booking%20Inquiry">Start a booking inquiry <ArrowRight size={17}/></a><small>Booking requests require at least 30 days' notice. Submitting an inquiry does not confirm a booking.</small></section>
-      <footer><a className="wordmark" href="#"><span className="mark"><Disc3 size={22}/></span><span>DJ <b>POTTS</b><small>YOUR EVENT. YOUR SOUNDTRACK.</small></span></a><span>NEW JERSEY & SURROUNDING AREAS</span><span>© {new Date().getFullYear()} DJ POTTS</span></footer>
-    </main>
-  );
+  if (booking) return <BookingForm onBack={()=>setBooking(false)} />;
+  return <main>
+    <header className="site-header"><a className="wordmark" href="#"><span className="mark"><Disc3 size={22}/></span><span>DJ <b>POTTS</b><small>YOUR EVENT. YOUR SOUNDTRACK.</small></span></a><button className="menu-toggle" onClick={()=>setMenuOpen(!menuOpen)} aria-label="Toggle navigation">{menuOpen?<X/>:<Menu/>}</button><nav className={menuOpen?"nav-links open":"nav-links"}><a href="#experience" onClick={()=>setMenuOpen(false)}>Experience</a><a href="#events" onClick={()=>setMenuOpen(false)}>Events</a><a href="#about" onClick={()=>setMenuOpen(false)}>About</a><button className="nav-cta" onClick={()=>{setBooking(true);setMenuOpen(false)}}>Check availability <ArrowRight size={16}/></button></nav></header>
+    <section className="hero"><div className="hero-copy"><div className="eyebrow"><span/> NEW JERSEY DJ & EVENT ENTERTAINMENT</div><h1>Make it a night<br/>they <em>never forget.</em></h1><p className="hero-lede">The right music changes everything. Bring the energy, the atmosphere, and the soundtrack your event deserves.</p><div className="hero-actions"><button className="button button-light" onClick={()=>setBooking(true)}>Plan your event <ArrowRight size={17}/></button><a className="text-link" href="#experience"><span className="play-icon">↓</span> Discover the experience</a></div><div className="hero-proof"><div className="proof-icon"><Headphones size={18}/></div><span><b>Every crowd. Every moment.</b><small>One unforgettable experience.</small></span></div></div><div className="hero-visual"><div className="visual-glow"/><div className="visual-ring ring-one"/><div className="visual-ring ring-two"/><div className="visual-center"><Disc3 size={112} strokeWidth={.8}/><span>THE<br/>SOUND<br/><b>OF YOUR<br/>NIGHT.</b></span></div><div className="visual-tag tag-top"><span className="live-dot"/> THE ENERGY IS HERE</div><div className="visual-tag tag-bottom"><Music2 size={15}/> SOUND. LIGHTS. MOMENTS.</div><div className="equalizer">{Array.from({length:15},(_,i)=><i key={i}/>)}</div></div><div className="hero-scroll">SCROLL TO EXPLORE <span/></div></section>
+    <section className="ticker"><div>{["GOOD MUSIC","BIG ENERGY","UNFORGETTABLE MOMENTS","YOUR NIGHT, YOUR WAY"].map(x=><span key={x}>{x}<b>✳</b></span>)}</div></section>
+    <section className="section intro" id="experience"><div className="section-kicker">01 / THE EXPERIENCE</div><div><h2>More than music.<br/><em>It's your moment.</em></h2><p>From the first song to the final encore, DJ Potts brings a tailored soundtrack and a room full of energy to every celebration. No copy-and-paste playlists. Just the right vibe for your people.</p></div></section>
+    <section className="section events" id="events"><div className="section-heading"><div><div className="section-kicker">02 / MADE FOR YOUR MOMENT</div><h2>Whatever you're<br/><em>celebrating.</em></h2></div><p>Every event has its own rhythm. Let's find yours.</p></div><div className="event-grid">{eventTypes.slice(0,6).map((event,i)=><article className="event-card" key={event}><span>0{i+1}</span><h3>{event}</h3><ArrowRight size={18}/></article>)}</div></section>
+    <section className="feature" id="about"><div className="feature-art"><div className="feature-disc"><Disc3 size={150}/></div><span className="feature-stamp">DJ POTTS<br/>LIVE & LOUD</span></div><div className="feature-copy"><div className="section-kicker">03 / THE DJ POTTS DIFFERENCE</div><h2>Your crowd.<br/><em>Your sound.</em><br/>Your night.</h2><p>Every detail matters: the music, the flow, the transitions, the moments that bring everyone together. Your event gets a personalized approach from planning through the last track.</p><div className="feature-points"><span><ShieldCheck/> Thoughtful planning</span><span><Sparkles/> Crowd-focused energy</span><span><Music2/> A soundtrack made for you</span></div></div></section>
+    <section className="booking"><div className="booking-orb"><CalendarDays size={54}/></div><div className="section-kicker">04 / LET'S MAKE IT HAPPEN</div><h2>Your date.<br/><em>Our next great night.</em></h2><p>Tell us what you're planning. We'll review the details and put together a custom quote for your event.</p><button className="button button-light" onClick={()=>setBooking(true)}>Start a booking inquiry <ArrowRight size={17}/></button><small>Booking requests require at least 30 days' notice. Submitting an inquiry does not confirm a booking.</small></section>
+    <footer><a className="wordmark" href="#"><span className="mark"><Disc3 size={22}/></span><span>DJ <b>POTTS</b><small>YOUR EVENT. YOUR SOUNDTRACK.</small></span></a><span>NEW JERSEY & SURROUNDING AREAS</span><span>© {new Date().getFullYear()} DJ POTTS</span></footer>
+  </main>;
 }
