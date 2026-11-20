@@ -217,3 +217,49 @@ footer{font-size:10px}
 .performance-video-featured .performance-video-frame{width:min(100%,420px)}
 .performance-video-meta{align-self:center}
 @media(max-width:680px){.performance-video-featured{display:block}.performance-video-frame,.performance-video-featured .performance-video-frame{width:min(100%,420px);max-height:620px}.performance-video-featured .performance-video-meta{padding-top:18px}}
+
+/* THE DJ AP EXPERIENCE — continuous chapter-led storytelling */
+html{scroll-behavior:smooth;scroll-padding-top:112px}
+.dj-experience{position:relative;overflow:clip}
+.experience-progress{position:fixed;z-index:100;top:0;left:0;right:0;height:3px;background:#ffffff12;pointer-events:none}
+.experience-progress span{display:block;height:100%;background:#fff;box-shadow:0 0 12px #fff8;transition:width .08s linear}
+.site-header{z-index:90}
+.chapter-nav{position:sticky;top:88px;z-index:40;display:flex;align-items:center;justify-content:center;gap:clamp(12px,2.7vw,38px);padding:15px 5vw;background:rgba(8,8,8,.91);border-bottom:1px solid #ffffff20;backdrop-filter:blur(18px);white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+.chapter-nav::-webkit-scrollbar{display:none}
+.chapter-nav>span{font-size:9px;letter-spacing:.18em;color:#777;margin-right:auto}
+.chapter-nav a{font-size:9px;letter-spacing:.12em;color:#777;transition:color .2s}
+.chapter-nav a b{font-weight:700;color:#ddd;margin-left:5px}
+.chapter-nav a:hover,.chapter-nav a:focus-visible{color:#fff}
+.chapter-eyebrow,.booking-chapter{font-size:10px;letter-spacing:.2em;color:#888;margin-bottom:28px}
+.booking-chapter{color:#aaa;margin:0 0 32px}
+.chapter-reveal{opacity:0;transform:translateY(34px);transition:opacity .85s ease,transform .85s cubic-bezier(.2,.7,.2,1)}
+.chapter-reveal.chapter-visible{opacity:1;transform:translateY(0)}
+.intro{position:relative}
+.intro:after{content:"01";position:absolute;right:9vw;top:50px;font-family:'Barlow Condensed';font-size:clamp(120px,22vw,300px);font-weight:900;color:#ffffff06;line-height:1;pointer-events:none}
+.live-showcase{scroll-margin-top:130px}
+.showcase-top{position:relative}
+.showcase-index{font-variant-numeric:tabular-nums}
+.showcase-card{cursor:pointer;transition:transform .35s,border-color .35s}
+.showcase-card:hover{transform:translateY(-7px)}
+.performance-gallery,.music,.events,.faq,.feature,.booking{scroll-margin-top:125px}
+.performance-video{transition:transform .35s,border-color .35s}
+.performance-video:hover{transform:translateY(-4px);border-color:#777}
+.music{position:relative}
+.profile-feed,.mix-card{border-radius:2px}
+.floating-book{position:fixed;z-index:85;right:26px;bottom:25px;display:flex;align-items:center;gap:15px;padding:8px 9px 8px 17px;border:1px solid #777;background:rgba(245,245,245,.96);color:#080808;box-shadow:0 12px 40px #0008;cursor:pointer;transition:transform .2s,background .2s}
+.floating-book span{font-size:8px;letter-spacing:.14em;color:#555}
+.floating-book b{display:flex;align-items:center;gap:10px;font-size:10px;letter-spacing:.1em}
+.floating-book:hover{transform:translateY(-3px);background:#fff}
+.booking{background:radial-gradient(ellipse at 50% 105%,#555,#101010 64%)}
+.booking h2{font-size:clamp(72px,11vw,145px);letter-spacing:-.045em}
+.booking .button{min-width:230px;min-height:58px}
+@media(max-width:760px){
+ .chapter-nav{top:78px;justify-content:flex-start;padding:13px 7vw;gap:23px}
+ .chapter-nav>span{display:none}
+ .chapter-nav a{font-size:10px}
+ .floating-book{right:12px;bottom:12px;padding:8px 10px 8px 13px;gap:9px}
+ .floating-book span{display:none}
+ .chapter-reveal{transform:translateY(20px)}
+ .chapter-eyebrow{margin-bottom:20px}
+}
+@media(prefers-reduced-motion:reduce){.chapter-reveal{opacity:1;transform:none;transition:none}.floating-book,.showcase-card,.performance-video{transition:none}}
