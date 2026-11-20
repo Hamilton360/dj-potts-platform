@@ -1,4 +1,4 @@
-# DJ Potts Platform
+# DJ AP Platform
 
 A full-stack DJ business platform with a public marketing and booking-request website plus a private operations Control Center.
 
@@ -26,4 +26,4 @@ Copy `.env.example` to `.env.local` and fill in the required values. Never commi
 - Every event receives a custom quote.
 - Booking is not confirmed until the digital agreement is signed and the 15% deposit is verified.
 - Service area: New Jersey and surrounding areas.
-- Business policies that still need DJ Potts' approval must remain configurable/placeholders.
+- Business policies that still need DJ AP's approval must remain configurable/placeholders.
