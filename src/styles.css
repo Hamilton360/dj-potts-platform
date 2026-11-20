@@ -210,3 +210,10 @@ footer{font-size:10px}
 .performance-video-meta b{font-size:19px;letter-spacing:-.03em}
 .performance-video-featured .performance-video-meta b{font-size:clamp(24px,3vw,38px)}
 @media(max-width:680px){.performance-grid{grid-template-columns:1fr;gap:16px;margin-top:30px}.performance-video-featured{grid-column:auto;display:block}.performance-video-featured .performance-video-frame{aspect-ratio:9/16;max-height:560px}.performance-video{padding:9px}.performance-video-meta b{font-size:17px}}
+/* Portrait-first video framing and reliable native player interaction */
+.performance-video-frame,.performance-video-featured .performance-video-frame{aspect-ratio:9/16;max-height:680px;min-height:260px;width:min(100%,420px);margin:0 auto;background:#050505;position:relative}
+.performance-video video{width:100%;height:100%;object-fit:contain;display:block;cursor:pointer;pointer-events:auto;position:relative;z-index:1}
+.performance-video-featured{grid-template-columns:minmax(0,1fr) minmax(220px,.7fr);align-items:center}
+.performance-video-featured .performance-video-frame{width:min(100%,420px)}
+.performance-video-meta{align-self:center}
+@media(max-width:680px){.performance-video-featured{display:block}.performance-video-frame,.performance-video-featured .performance-video-frame{width:min(100%,420px);max-height:620px}.performance-video-featured .performance-video-meta{padding-top:18px}}
