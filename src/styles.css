@@ -123,3 +123,12 @@ footer{font-size:10px}
 .soundcloud-link{display:inline-flex;align-items:center;gap:12px;margin-top:28px;padding-bottom:7px;border-bottom:1px solid #777;font-size:14px;color:#eee}
 .soundcloud-link:hover{color:#aaa;border-color:#fff}
 @media(max-width:680px){.music-grid{grid-template-columns:1fr}.mix-featured{grid-column:auto}.mix-card{padding:16px}.mix-card h3{font-size:24px}.mix-card iframe{height:300px}.soundcloud-link{font-size:13px}}
+
+/* Automatically updating DJ AP SoundCloud profile player */
+.profile-feed{border:1px solid #383838;background:#101010;padding:24px;margin-bottom:24px;min-width:0}
+.profile-feed-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:20px}
+.profile-feed-head h3{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-size:32px;margin:0 0 8px}
+.profile-feed-head p{color:#aaa;font-size:14px;line-height:1.6;margin:0}
+.profile-feed iframe{display:block;width:100%;border:0;background:#181818}
+.auto-badge{font-size:10px;letter-spacing:.12em;border:1px solid #777;color:#ddd;padding:8px 10px;white-space:nowrap}
+@media(max-width:680px){.profile-feed{padding:16px}.profile-feed-head{display:block}.profile-feed-head h3{font-size:27px}.auto-badge{display:inline-block;margin-top:14px}.profile-feed iframe{height:600px}}
