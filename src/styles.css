@@ -111,3 +111,15 @@ footer{font-size:10px}
  .cc-metric>small{font-size:10px}
  .cc-pipeline b{font-size:9px}
 }
+
+/* DJ AP SoundCloud music showcase */
+.music{background:#090909}
+.music-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.mix-card{min-width:0;padding:22px;border:1px solid #353535;background:#101010}
+.mix-featured{grid-column:1/-1}
+.mix-label{font-size:11px;letter-spacing:.17em;color:#aaa;font-weight:700;margin-bottom:12px}
+.mix-card h3{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-size:27px;letter-spacing:.02em;margin:0 0 18px;color:#f5f5f5}
+.mix-card iframe{display:block;width:100%;max-width:100%;border:0;background:#181818}
+.soundcloud-link{display:inline-flex;align-items:center;gap:12px;margin-top:28px;padding-bottom:7px;border-bottom:1px solid #777;font-size:14px;color:#eee}
+.soundcloud-link:hover{color:#aaa;border-color:#fff}
+@media(max-width:680px){.music-grid{grid-template-columns:1fr}.mix-featured{grid-column:auto}.mix-card{padding:16px}.mix-card h3{font-size:24px}.mix-card iframe{height:300px}.soundcloud-link{font-size:13px}}
