@@ -1,49 +1,146 @@
-import { useMemo, useState } from "react";
-import { Activity, ArrowDownLeft, ArrowRight, Bell, CalendarDays, Check, ChevronDown, CircleDollarSign, Clock3, FileSignature, Filter, Headphones, LayoutDashboard, LogOut, Menu, Plus, Search, Settings, ShieldCheck, Users, X } from "lucide-react";
+﻿import { useCallback, useEffect, useState } from "react";
+import { Activity, ArrowRight, CalendarDays, Check, CircleDollarSign, FileSignature, Headphones, LayoutDashboard, LogOut, Menu, Search, ShieldCheck, Users, X } from "lucide-react";
+import { authClient, getStaffAccessToken } from "./lib/auth";
 
-type Section = "Overview" | "Bookings" | "Calendar" | "Customers" | "Quotes" | "Payments" | "Team" | "Settings";
-type Booking = { id:string; customer:string; event:string; date:string; venue:string; status:string; amount:string };
-const nav: {name:Section;icon:typeof LayoutDashboard}[] = [
-  {name:"Overview",icon:LayoutDashboard},{name:"Bookings",icon:CalendarDays},{name:"Calendar",icon:CalendarDays},{name:"Customers",icon:Users},{name:"Quotes",icon:FileSignature},{name:"Payments",icon:CircleDollarSign},{name:"Team",icon:Headphones},{name:"Settings",icon:Settings}
-];
-const statusLabels: Record<string,string> = {new_request:"New request",under_review:"Under review",awaiting_quote:"Awaiting quote",quote_sent:"Quote sent",awaiting_agreement:"Awaiting agreement",awaiting_deposit:"Awaiting deposit",confirmed:"Confirmed",upcoming:"Upcoming",in_progress:"In progress",completed:"Completed",declined:"Declined",cancelled:"Cancelled"};
-const demoBookings: Booking[] = [];
+type Section = "Overview" | "Bookings" | "Customers";
+type Booking = { id:string; reference_code:string; customer:string; email:string; phone:string; event_type:string; event_date:string; start_time:string; end_time:string; venue_name:string; venue_address:string; guest_count:number; indoor_outdoor:string; music_preferences:string|null; equipment_needs:string|null; special_requests:string|null; status:string; created_at:string };
+type Staff = { id:string; displayName:string; role:string };
+const statusLabels:Record<string,string>={new_request:"New request",under_review:"Under review",awaiting_quote:"Awaiting quote",quote_sent:"Quote sent",awaiting_agreement:"Awaiting agreement",awaiting_deposit:"Awaiting deposit",confirmed:"Confirmed",upcoming:"Upcoming",in_progress:"In progress",completed:"Completed",declined:"Declined",cancelled:"Cancelled"};
+const statuses=Object.keys(statusLabels);
 
 export default function ControlCenter({onExit}:{onExit:()=>void}) {
-  const [section,setSection] = useState<Section>("Overview");
-  const [bookings,setBookings] = useState<Booking[]>(demoBookings);
-  const [search,setSearch] = useState("");
-  const [showNew,setShowNew] = useState(false);
-  const [notice,setNotice] = useState("");
-  const [mobileNav,setMobileNav] = useState(false);
-  const [form,setForm] = useState({customer:"",event:"Birthday",date:"",venue:""});
-  const today = new Date();
-  const dateLabel = today.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"});
-  const filtered = useMemo(()=>bookings.filter(b=>[b.id,b.customer,b.event,b.venue,b.status].join(" ").toLowerCase().includes(search.toLowerCase())),[bookings,search]);
-  const setField=(key:keyof typeof form,value:string)=>setForm(old=>({...old,[key]:value}));
-  function createDraft(e:React.FormEvent){e.preventDefault();const item:Booking={id:"DRAFT-"+String(bookings.length+1).padStart(4,"0"),customer:form.customer,event:form.event,date:form.date,venue:form.venue,status:"new_request",amount:"—"};setBookings(old=>[item,...old]);setShowNew(false);setForm({customer:"",event:"Birthday",date:"",venue:""});setNotice("Draft added to this preview. It has not been saved to the database.");setSection("Bookings");}
-  const metrics=[{label:"New requests",value:bookings.filter(b=>b.status==="new_request").length,sub:"Needs your attention",icon:ArrowDownLeft},{label:"Upcoming events",value:bookings.filter(b=>["confirmed","upcoming"].includes(b.status)).length,sub:"Confirmed bookings",icon:CalendarDays},{label:"Quotes to follow up",value:bookings.filter(b=>["awaiting_quote","quote_sent"].includes(b.status)).length,sub:"In the quote pipeline",icon:FileSignature},{label:"Outstanding balance",value:"$0.00",sub:"Across confirmed events",icon:CircleDollarSign}];
+  const [section,setSection]=useState<Section>("Overview");
+  const [email,setEmail]=useState("");
+  const [password,setPassword]=useState("");
+  const [name,setName]=useState("");
+  const [mode,setMode]=useState<"signin"|"signup">("signin");
+  const [staff,setStaff]=useState<Staff|null>(null);
+  const [signedIn,setSignedIn]=useState(false);
+  const [bookings,setBookings]=useState<Booking[]>([]);
+  const [customers,setCustomers]=useState<any[]>([]);
+  const [metrics,setMetrics]=useState<any>({});
+  const [search,setSearch]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState("");
+  const [message,setMessage]=useState("");
+  const [mobileNav,setMobileNav]=useState(false);
+
+  const api=useCallback(async(path:string,options:RequestInit={})=>{
+    const tokenResult=await getStaffAccessToken();
+    if(!tokenResult)throw new Error("Your sign-in session could not be verified. Please sign in again.");
+    const response=await fetch(path,{...options,headers:{"Content-Type":"application/json","Authorization":"Bearer "+tokenResult,...(options.headers||{})}});
+    const data=await response.json().catch(()=>({error:"Unexpected server response."}));
+    if(!response.ok)throw new Error(data.error||"Request failed.");
+    return data;
+  },[]);
+
+  const load=useCallback(async()=>{
+    setLoading(true);setError("");
+    try{
+      const data=await api("/api/admin/overview");
+      setStaff(data.staff);setMetrics(data.metrics||{});
+      const [bookingData,customerData]=await Promise.all([
+        api("/api/admin/bookings"),api("/api/admin/customers")
+      ]);
+      setBookings(bookingData.bookings||[]);setCustomers(customerData.customers||[]);
+    }catch(e){setError(e instanceof Error?e.message:"Unable to load your workspace.");}
+    finally{setLoading(false);}
+  },[api]);
+
+  useEffect(()=>{
+    let active=true;
+    authClient.getSession().then(async result=>{
+      if(!active)return;
+      if(result.data?.user){setSignedIn(true);await load();}
+      else setLoading(false);
+    }).catch(()=>{if(active)setLoading(false);});
+    return()=>{active=false;};
+  },[load]);
+
+  async function submitAuth(e:React.FormEvent){
+    e.preventDefault();setBusy(true);setError("");setMessage("");
+    try{
+      if(mode==="signup"){
+        const result=await authClient.signUp.email({email,password,name});
+        if(result.error)throw new Error(result.error.message||"Account creation failed.");
+        setMessage("Account created. Sign in to check whether DJ AP staff access has been assigned.");
+        setMode("signin");
+      }else{
+        const result=await authClient.signIn.email({email,password});
+        if(result.error)throw new Error(result.error.message||"Sign-in failed.");
+        setSignedIn(true);await load();
+      }
+    }catch(e){setError(e instanceof Error?e.message:"Authentication failed.");}
+    finally{setBusy(false);}
+  }
+
+  async function signOut(){
+    await authClient.signOut();setSignedIn(false);setStaff(null);setBookings([]);setCustomers([]);setPassword("");setSection("Overview");setError("");setMessage("Signed out.");
+  }
+
+  async function changeStatus(id:string,status:string){
+    setError("");setMessage("");
+    try{await api("/api/admin/bookings",{method:"PATCH",body:JSON.stringify({id,status})});setBookings(old=>old.map(b=>b.id===id?{...b,status}:b));setMessage("Booking status updated.");}
+    catch(e){setError(e instanceof Error?e.message:"Unable to update booking.");}
+  }
+
+  const filtered=bookings.filter(b=>[b.reference_code,b.customer,b.email,b.event_type,b.venue_name,b.status].join(" ").toLowerCase().includes(search.toLowerCase()));
+  const today=new Date();
+  const dateLabel=today.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"});
+
+  if(!signedIn){
+    return <main className="cc-auth-page">
+      <div className="cc-auth-card">
+        <div className="cc-brand-mark"><Headphones size={22}/></div>
+        <div className="cc-auth-kicker">DJ AP / PRIVATE WORKSPACE</div>
+        <h1>{mode==="signin"?"Welcome back.":"Create your account."}</h1>
+        <p>Sign in to access booking operations. Only accounts approved in the DJ AP staff directory can enter the Control Center.</p>
+        {error&&<div className="cc-auth-error" role="alert">{error}</div>}
+        {message&&<div className="cc-auth-message" role="status">{message}</div>}
+        <form onSubmit={submitAuth}>
+          {mode==="signup"&&<label>Display name<input required value={name} onChange={e=>setName(e.target.value)} autoComplete="name"/></label>}
+          <label>Email address<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email"/></label>
+          <label>Password<input required type="password" minLength={8} value={password} onChange={e=>setPassword(e.target.value)} autoComplete={mode==="signin"?"current-password":"new-password"}/></label>
+          <button className="cc-primary cc-auth-submit" disabled={busy}>{busy?"Please wait...":mode==="signin"?"Sign in securely":"Create account"} <ArrowRight size={16}/></button>
+        </form>
+        <button className="cc-auth-switch" onClick={()=>{setMode(mode==="signin"?"signup":"signin");setError("");setMessage("");}}>{mode==="signin"?"Need an account? Create one":"Already registered? Sign in"}</button>
+        <button className="cc-auth-back" onClick={onExit}>Return to DJ AP website</button>
+        <div className="cc-auth-foot"><ShieldCheck size={15}/> Protected staff access Â· Neon Auth</div>
+      </div>
+    </main>;
+  }
+
+  if(signedIn&&!staff){return <main className="cc-auth-page"><div className="cc-auth-card"><div className="cc-brand-mark"><ShieldCheck size={22}/></div><div className="cc-auth-kicker">DJ AP / ACCESS CONTROL</div><h1>Access pending.</h1><p>{error||"Your account is signed in, but it has not been added to the DJ AP staff directory yet. Ask the owner to assign your role."}</p><button className="cc-primary cc-auth-submit" onClick={signOut}>Sign out <LogOut size={16}/></button><button className="cc-auth-back" onClick={onExit}>Return to public website</button></div></main>;}
+
+  if(!staff)return null;
+  const nav=[{name:"Overview" as const,icon:LayoutDashboard},{name:"Bookings" as const,icon:CalendarDays},{name:"Customers" as const,icon:Users}];
   return <div className="cc-root">
-    <aside className={mobileNav?"cc-sidebar mobile-open":"cc-sidebar"}><div className="cc-brand"><span className="cc-brand-mark"><Headphones size={20}/></span><span>DJ AP<small>CONTROL CENTER</small></span><button className="cc-mobile-close" onClick={()=>setMobileNav(false)}><X size={18}/></button></div><div className="cc-workspace"><span className="cc-avatar">AP</span><span><b>DJ AP</b><small>Owner workspace</small></span><ChevronDown size={15}/></div><div className="cc-nav-label">WORKSPACE</div><nav>{nav.map(item=><button key={item.name} className={section===item.name?"active":""} onClick={()=>{setSection(item.name);setMobileNav(false)}}><item.icon size={17}/>{item.name}{item.name==="Bookings"&&bookings.length>0&&<span className="cc-nav-count">{bookings.length}</span>}</button>)}</nav><div className="cc-sidebar-bottom"><div className="cc-help"><ShieldCheck size={18}/><b>You're in control.</b><p>Review every request before a date is confirmed.</p></div><button className="cc-exit" onClick={onExit}><LogOut size={16}/> Back to public website</button><span className="cc-version">DJ AP PLATFORM · PREVIEW</span></div></aside>
-    <main className="cc-main"><header className="cc-topbar"><button className="cc-mobile-menu" onClick={()=>setMobileNav(true)}><Menu size={19}/></button><div className="cc-crumb">Workspace <span>/</span> <b>{section}</b></div><div className="cc-top-actions"><span className="cc-live"><i/> Preview environment</span><button className="cc-icon-button" title="Notifications"><Bell size={18}/></button><span className="cc-user-avatar">AP</span></div></header>
-      <div className="cc-content"><div className="cc-page-head"><div><div className="cc-date">{dateLabel}</div><h1>{section==="Overview"?"Good evening, DJ AP.":section}</h1><p>{section==="Overview"?"Here's what's happening with your events business.":section==="Bookings"?"Review requests, manage event details, and keep every booking moving.":section==="Calendar"?"See your event schedule and protect your availability.":section==="Customers"?"Keep customer details and booking history in one place.":section==="Quotes"?"Prepare custom quotes and track customer decisions.":section==="Payments"?"Track deposits, balances, and payment activity.":section==="Team"?"Manage the people who help run your events.":"Configure your business workspace."}</p></div><div className="cc-head-actions"><button className="cc-secondary" onClick={()=>setNotice("Calendar export will be available after calendar integration.")}><CalendarDays size={16}/> Calendar</button><button className="cc-primary" onClick={()=>setShowNew(true)}><Plus size={17}/> New booking</button></div></div>
-      {notice&&<div className="cc-notice"><Check size={16}/>{notice}<button onClick={()=>setNotice("")}><X size={15}/></button></div>}
-      {section==="Overview"&&<><div className="cc-metrics">{metrics.map(m=><article className="cc-metric" key={m.label}><div className="cc-metric-top"><span>{m.label}</span><m.icon size={17}/></div><strong>{m.value}</strong><small>{m.sub}</small><div className="cc-metric-foot"><span className="cc-neutral-dot"/> Live data will appear when connected</div></article>)}</div><div className="cc-dashboard-grid"><section className="cc-panel cc-wide"><div className="cc-panel-head"><div><h2>Booking pipeline</h2><p>Requests from first contact to confirmed event</p></div><button className="cc-text-button" onClick={()=>setSection("Bookings")}>View all <ArrowRight size={14}/></button></div><div className="cc-pipeline">{[{label:"New request",key:"new_request"},{label:"Review",key:"under_review"},{label:"Quote sent",key:"quote_sent"},{label:"Agreement",key:"awaiting_agreement"},{label:"Deposit",key:"awaiting_deposit"},{label:"Confirmed",key:"confirmed"}].map((s)=><button key={s.key} onClick={()=>{setSection("Bookings");setSearch(statusLabels[s.key])}}><b>{s.label}</b><strong>{bookings.filter(b=>b.status===s.key).length}</strong></button>)}</div><div className="cc-empty-inline"><CalendarDays size={22}/><b>Your booking pipeline starts here</b><span>New website inquiries will appear in this workspace once the database connection is enabled.</span></div></section><section className="cc-panel"><div className="cc-panel-head"><div><h2>Quick actions</h2><p>Common tasks</p></div></div><div className="cc-quick-actions"><button onClick={()=>setShowNew(true)}><span><Plus/></span><div><b>Create booking</b><small>Add an event request manually</small></div><ArrowRight/></button><button onClick={()=>setSection("Calendar")}><span><CalendarDays/></span><div><b>View calendar</b><small>Review availability</small></div><ArrowRight/></button><button onClick={()=>setSection("Customers")}><span><Users/></span><div><b>Customers</b><small>Find a customer record</small></div><ArrowRight/></button><button onClick={()=>setSection("Quotes")}><span><FileSignature/></span><div><b>Prepare a quote</b><small>Build a custom estimate</small></div><ArrowRight/></button></div></section><section className="cc-panel cc-wide"><div className="cc-panel-head"><div><h2>Recent bookings</h2><p>Latest requests and event updates</p></div><button className="cc-text-button" onClick={()=>setSection("Bookings")}>All bookings <ArrowRight size={14}/></button></div><BookingTable rows={bookings.slice(0,5)} empty="No booking requests yet. When customers submit the website form, their requests will appear here."/></section><section className="cc-panel"><div className="cc-panel-head"><div><h2>Attention needed</h2><p>Items to keep an eye on</p></div><Activity size={17}/></div><div className="cc-attention"><div><span className="cc-attention-icon"><Clock3/></span><b>Pending requests</b><small>New inquiries waiting for review</small><strong>{bookings.filter(b=>b.status==="new_request").length}</strong></div><div><span className="cc-attention-icon"><FileSignature/></span><b>Agreements to sign</b><small>Customers awaiting agreement</small><strong>{bookings.filter(b=>b.status==="awaiting_agreement").length}</strong></div><div><span className="cc-attention-icon"><CircleDollarSign/></span><b>Deposits outstanding</b><small>Approved bookings awaiting deposit</small><strong>{bookings.filter(b=>b.status==="awaiting_deposit").length}</strong></div></div></section></div></>}
-      {section==="Bookings"&&<section className="cc-panel cc-list-panel"><div className="cc-panel-head"><div><h2>All bookings</h2><p>{bookings.length} records in this preview</p></div><button className="cc-secondary" onClick={()=>setShowNew(true)}><Plus size={15}/> New booking</button></div><div className="cc-table-tools"><label className="cc-search"><Search size={16}/><input placeholder="Search name, event, venue or status..." value={search} onChange={e=>setSearch(e.target.value)}/></label><button className="cc-secondary" onClick={()=>setSearch("")}><Filter size={15}/> Clear filters</button></div><BookingTable rows={filtered} empty="No matching bookings. New customer inquiries will show here."/></section>}
-      {section==="Calendar"&&<section className="cc-panel cc-calendar-panel"><div className="cc-panel-head"><div><h2>{today.toLocaleDateString("en-US",{month:"long",year:"numeric"})}</h2><p>Event schedule · dates are not reserved until confirmed</p></div><div className="cc-calendar-legend"><i/> Confirmed <i className="muted"/> Pending</div></div><div className="cc-calendar-grid">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d=><b key={d}>{d}</b>)}{Array.from({length:new Date(today.getFullYear(),today.getMonth(),1).getDay()},(_,i)=><span key={"blank"+i}/>)}{Array.from({length:new Date(today.getFullYear(),today.getMonth()+1,0).getDate()},(_,i)=>{const day=i+1;const dayBookings=bookings.filter(b=>b.date===new Date(today.getFullYear(),today.getMonth(),day).toISOString().slice(0,10));return <button key={day} className={dayBookings.length?"has-event":""}><span>{day}</span>{dayBookings.map(b=><small key={b.id}>{b.customer}</small>)}</button>})}</div><div className="cc-calendar-foot"><span>Availability blocks and conflict detection will be connected to the live booking calendar.</span><button className="cc-text-button" onClick={()=>setShowNew(true)}>Add booking <ArrowRight size={14}/></button></div></section>}
-      {section==="Customers"&&<section className="cc-panel cc-list-panel"><div className="cc-panel-head"><div><h2>Customer directory</h2><p>Customer profiles are created from booking inquiries.</p></div><Users/></div><div className="cc-empty-state"><Users size={30}/><b>No customer profiles yet</b><span>When a customer sends a booking inquiry, their contact details and event history will be organized here.</span></div></section>}
-      {section==="Quotes"&&<section className="cc-panel cc-list-panel"><div className="cc-panel-head"><div><h2>Quotes</h2><p>Custom pricing · 15% deposit after approval</p></div><FileSignature/></div><div className="cc-empty-state"><FileSignature size={30}/><b>No quotes prepared yet</b><span>Quotes will be created from reviewed booking requests. Public pricing remains custom for every event.</span></div></section>}
-      {section==="Payments"&&<section className="cc-panel cc-list-panel"><div className="cc-panel-head"><div><h2>Payment tracking</h2><p>Deposits, remaining balances, and refunds</p></div><CircleDollarSign/></div><div className="cc-payment-cards"><div><span>Deposits received</span><b>$0.00</b></div><div><span>Outstanding balances</span><b>$0.00</b></div><div><span>Payments this month</span><b>$0.00</b></div></div><div className="cc-empty-state"><CircleDollarSign size={30}/><b>No payment activity yet</b><span>Payment records will be updated only after verified payment events. Stripe is not connected yet.</span></div></section>}
-      {section==="Team"&&<section className="cc-panel cc-list-panel"><div className="cc-panel-head"><div><h2>Team members</h2><p>Individual accounts and role-based access</p></div><button className="cc-secondary" onClick={()=>setNotice("Staff invitations will be enabled after authentication and permissions are connected.")}><Plus size={15}/> Invite staff</button></div><div className="cc-team-row"><span className="cc-user-avatar">AP</span><div><b>DJ AP</b><small>Owner · Full access</small></div><span className="cc-status-pill">Workspace owner</span></div><div className="cc-empty-state"><Users size={28}/><b>No additional staff members</b><span>Staff accounts will be created by the owner. Each person will have their own login and assigned permissions.</span></div></section>}
-      {section==="Settings"&&<div className="cc-settings-grid"><section className="cc-panel"><h2>Business profile</h2><p>Public business details and service area</p><div className="cc-setting-line"><span>Business name</span><b>DJ AP</b></div><div className="cc-setting-line"><span>Service area</span><b>New Jersey & surrounding areas</b></div><div className="cc-setting-line"><span>Booking notice</span><b>30 days minimum</b></div><div className="cc-setting-line"><span>Pricing</span><b>Custom quote per event</b></div></section><section className="cc-panel"><h2>Booking & payments</h2><p>Current platform rules</p><div className="cc-setting-line"><span>Booking model</span><b>Request & approval</b></div><div className="cc-setting-line"><span>Deposit</span><b>15% of approved quote</b></div><div className="cc-setting-line"><span>Agreement</span><b>Required before deposit</b></div><div className="cc-setting-line"><span>Customer contact</span><b>Email & phone</b></div></section><section className="cc-panel cc-security-note"><ShieldCheck/><h2>Security & access</h2><p>Authentication and role enforcement must be completed before this preview is used for real customer or staff data. The current Control Center is a design and workflow preview, not a secured admin portal.</p></section></div>}
-      <footer className="cc-footer"><span>DJ AP CONTROL CENTER</span><span>PRIVATE WORKSPACE · PREVIEW BUILD</span></footer>
+    <aside className={mobileNav?"cc-sidebar mobile-open":"cc-sidebar"}>
+      <div className="cc-brand"><span className="cc-brand-mark"><Headphones size={20}/></span><span>DJ AP<small>CONTROL CENTER</small></span><button className="cc-mobile-close" onClick={()=>setMobileNav(false)}><X size={18}/></button></div>
+      <div className="cc-workspace"><span className="cc-avatar">AP</span><span><b>{staff.displayName}</b><small>{staff.role.replaceAll("_"," ")}</small></span></div>
+      <div className="cc-nav-label">WORKSPACE</div>
+      <nav>{nav.map(item=><button key={item.name} className={section===item.name?"active":""} onClick={()=>{setSection(item.name);setMobileNav(false)}}><item.icon size={17}/>{item.name}{item.name==="Bookings"&&bookings.length>0&&<span className="cc-nav-count">{bookings.length}</span>}</button>)}</nav>
+      <div className="cc-sidebar-bottom"><div className="cc-help"><ShieldCheck size={18}/><b>Secure workspace</b><p>Your access is controlled by your assigned staff role.</p></div><button className="cc-exit" onClick={signOut}><LogOut size={16}/> Sign out</button><button className="cc-exit" onClick={onExit}>Back to public website</button><span className="cc-version">DJ AP PRIVATE OPERATIONS</span></div>
+    </aside>
+    <main className="cc-main">
+      <header className="cc-topbar"><button className="cc-mobile-menu" onClick={()=>setMobileNav(true)}><Menu size={19}/></button><div className="cc-crumb">Workspace <span>/</span> <b>{section}</b></div><div className="cc-top-actions"><span className="cc-live"><i/> Live database</span><span className="cc-user-avatar">AP</span></div></header>
+      <div className="cc-content">
+        <div className="cc-page-head"><div><div className="cc-date">{dateLabel}</div><h1>{section==="Overview"?"Welcome, "+staff.displayName+".":section}</h1><p>{section==="Overview"?"Here's the latest across DJ AP bookings and event operations.":section==="Bookings"?"Review inquiries and move each event through the booking process.":"Customer records created from booking inquiries."}</p></div><button className="cc-secondary" onClick={load}>Refresh data</button></div>
+        {error&&<div className="cc-notice cc-notice-error" role="alert">{error}</div>}
+        {message&&<div className="cc-notice"><Check size={16}/>{message}<button onClick={()=>setMessage("")}><X size={15}/></button></div>}
+        {loading?<div className="cc-empty-state">Loading secure workspace...</div>:<>
+          {section==="Overview"&&<><div className="cc-metrics"><article className="cc-metric"><div className="cc-metric-top"><span>New requests</span><Activity size={17}/></div><strong>{metrics.new_requests??0}</strong><small>Needs your attention</small></article><article className="cc-metric"><div className="cc-metric-top"><span>Upcoming events</span><CalendarDays size={17}/></div><strong>{metrics.upcoming_events??0}</strong><small>Confirmed bookings</small></article><article className="cc-metric"><div className="cc-metric-top"><span>Quotes to follow up</span><FileSignature size={17}/></div><strong>{metrics.quotes_to_follow_up??0}</strong><small>In the quote pipeline</small></article><article className="cc-metric"><div className="cc-metric-top"><span>Deposits received</span><CircleDollarSign size={17}/></div><strong>${((metrics.deposits_received_cents??0)/100).toFixed(2)}</strong><small>Verified recorded payments</small></article></div><section className="cc-panel cc-list-panel"><div className="cc-panel-head"><div><h2>Recent booking requests</h2><p>Latest customer inquiries from the public website</p></div><button className="cc-text-button" onClick={()=>setSection("Bookings")}>All bookings <ArrowRight size={14}/></button></div><BookingRows rows={bookings.slice(0,8)} onStatus={changeStatus}/></section></>}
+          {section==="Bookings"&&<section className="cc-panel cc-list-panel"><div className="cc-panel-head"><div><h2>Booking requests</h2><p>{bookings.length} records</p></div></div><label className="cc-search"><Search size={16}/><input placeholder="Search reference, customer, event or venue..." value={search} onChange={e=>setSearch(e.target.value)}/></label><BookingRows rows={filtered} onStatus={changeStatus}/></section>}
+          {section==="Customers"&&<section className="cc-panel cc-list-panel"><div className="cc-panel-head"><div><h2>Customer directory</h2><p>{customers.length} customer records</p></div></div>{customers.length?<div className="cc-table-wrap"><table className="cc-table"><thead><tr><th>CUSTOMER</th><th>EMAIL</th><th>PHONE</th><th>BOOKINGS</th><th>LATEST EVENT</th></tr></thead><tbody>{customers.map(c=><tr key={c.id}><td><b>{c.full_name}</b></td><td>{c.email}</td><td>{c.phone}</td><td>{c.booking_count}</td><td>{c.latest_event||"â€”"}</td></tr>)}</tbody></table></div>:<div className="cc-table-empty"><Users size={25}/><b>No customer records yet</b><span>New booking inquiries will create customer records here.</span></div>}</section>}
+        </>}
+        <footer className="cc-footer"><span>DJ AP CONTROL CENTER</span><span>PRIVATE STAFF WORKSPACE</span></footer>
       </div>
     </main>
-    {showNew&&<div className="cc-modal-backdrop" role="presentation" onClick={()=>setShowNew(false)}><section className="cc-modal" role="dialog" aria-modal="true" aria-labelledby="new-booking-title" onClick={e=>e.stopPropagation()}><div className="cc-modal-head"><div><span className="cc-date">MANUAL ENTRY</span><h2 id="new-booking-title">Create a booking</h2><p>Add a request to the local preview list.</p></div><button className="cc-icon-button" onClick={()=>setShowNew(false)}><X size={18}/></button></div><form onSubmit={createDraft}><label>Customer name<input required value={form.customer} onChange={e=>setField("customer",e.target.value)} placeholder="Full name"/></label><label>Event type<select value={form.event} onChange={e=>setField("event",e.target.value)}>{["Birthday","Private party","Wedding","School event","Club / nightlife","Community event","Corporate event","Other"].map(x=><option key={x}>{x}</option>)}</select></label><label>Event date<input required type="date" value={form.date} onChange={e=>setField("date",e.target.value)}/></label><label>Venue<input required value={form.venue} onChange={e=>setField("venue",e.target.value)} placeholder="Venue or address"/></label><div className="cc-modal-note">This creates a temporary preview record only. Database persistence and staff permissions are not connected yet.</div><div className="cc-modal-actions"><button type="button" className="cc-secondary" onClick={()=>setShowNew(false)}>Cancel</button><button type="submit" className="cc-primary">Add to preview <ArrowRight size={15}/></button></div></form></section></div>}
   </div>;
 }
 
-function BookingTable({rows,empty}:{rows:Booking[];empty:string}) {
-  if(!rows.length)return <div className="cc-table-empty"><CalendarDays size={25}/><b>No bookings to display</b><span>{empty}</span></div>;
-  return <div className="cc-table-wrap"><table className="cc-table"><thead><tr><th>REFERENCE</th><th>CUSTOMER</th><th>EVENT</th><th>DATE</th><th>STATUS</th><th>QUOTE</th></tr></thead><tbody>{rows.map(b=><tr key={b.id}><td><b>{b.id}</b></td><td>{b.customer}</td><td>{b.event}<small>{b.venue}</small></td><td>{b.date}</td><td><span className={"cc-status status-"+b.status}>{statusLabels[b.status]||b.status}</span></td><td>{b.amount}</td></tr>)}</tbody></table></div>;
+function BookingRows({rows,onStatus}:{rows:Booking[];onStatus:(id:string,status:string)=>void}){
+  if(!rows.length)return <div className="cc-table-empty"><CalendarDays size={25}/><b>No booking requests yet</b><span>New customer inquiries will appear here.</span></div>;
+  return <div className="cc-table-wrap"><table className="cc-table"><thead><tr><th>REFERENCE</th><th>CUSTOMER</th><th>EVENT</th><th>DATE</th><th>STATUS</th></tr></thead><tbody>{rows.map(b=><tr key={b.id}><td><b>{b.reference_code}</b></td><td>{b.customer}<small>{b.email}</small></td><td>{b.event_type}<small>{b.venue_name}</small></td><td>{new Date(b.event_date+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}</td><td><select aria-label={"Status for "+b.reference_code} value={b.status} onChange={e=>onStatus(b.id,e.target.value)}>{statuses.map(s=><option key={s} value={s}>{statusLabels[s]}</option>)}</select></td></tr>)}</tbody></table></div>;
 }
