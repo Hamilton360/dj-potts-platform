@@ -1,4 +1,4 @@
-﻿import { neon } from "@neondatabase/serverless";
+import { neon } from "@neondatabase/serverless";
 import { randomUUID } from "node:crypto";
 
 const allowedTypes = new Set(["Birthday","Private party","Wedding","School event","Club / nightlife","Community event","Corporate event","Other"]);
@@ -47,7 +47,7 @@ export default async function handler(req: any, res: any) {
     earliest.setUTCDate(earliest.getUTCDate() + 30);
     if (eventDate < earliest.toISOString().slice(0,10)) return send(res, 400, { error: "Booking requests require at least 30 days' notice." });
     const startTime = String(b.startTime), endTime = String(b.endTime);
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime) || endTime <= startTime) return send(res, 400, { error: "End time must be later than start time on the same day." });
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime) || endTime === startTime) return send(res, 400, { error: "Start and end times can't be the same. Events that run past midnight are fine." });
     const fullName=String(b.fullName).trim(), phone=String(b.phone).trim(), venueName=String(b.venueName).trim(), venueAddress=String(b.venueAddress).trim();
     const music=String(b.musicPreferences||"").trim(), equipment=String(b.equipmentNeeds||"").trim(), notes=String(b.specialRequests||"").trim();
     if (fullName.length > 160 || phone.length > 40 || venueName.length > 180 || venueAddress.length > 500 || music.length > 3000 || equipment.length > 2000 || notes.length > 3000) return send(res, 400, { error: "One or more fields are too long." });
@@ -59,7 +59,7 @@ export default async function handler(req: any, res: any) {
         INSERT INTO customers (full_name,email,phone)
         VALUES (${fullName},${email},${phone})
         ON CONFLICT (lower(email)) DO UPDATE
-          SET full_name=EXCLUDED.full_name, phone=EXCLUDED.phone, updated_at=now()
+          SET updated_at=now()
         RETURNING id
       ), booking_row AS (
         INSERT INTO booking_requests
@@ -69,7 +69,7 @@ export default async function handler(req: any, res: any) {
         RETURNING id, reference_code
       ), audit_row AS (
         INSERT INTO audit_events (action,entity_type,entity_id,details)
-        SELECT 'booking_request_submitted','booking_request',id,jsonb_build_object('referenceCode',reference_code,'source','website')
+        SELECT 'booking_request_submitted','booking_request',id,jsonb_build_object('referenceCode',reference_code,'source','website','submittedName',${fullName}::text,'submittedPhone',${phone}::text)
         FROM booking_row
         RETURNING id
       )

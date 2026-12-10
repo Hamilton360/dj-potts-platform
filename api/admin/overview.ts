@@ -1,4 +1,4 @@
-﻿import { neon } from "@neondatabase/serverless";
+import { neon } from "@neondatabase/serverless";
 import { requireStaff, send } from "../_lib/admin-auth";
 
 export default async function handler(req: any, res: any) {

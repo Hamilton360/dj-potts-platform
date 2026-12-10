@@ -1,8 +1,10 @@
 import { neon } from "@neondatabase/serverless";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
-const issuer = "https://ep-aged-wind-beefbjgk.neonauth.c-9.us-east-2.aws.neon.tech";
-const jwks = createRemoteJWKSet(new URL("https://ep-aged-wind-beefbjgk.neonauth.c-9.us-east-2.aws.neon.tech/djpotts/auth/.well-known/jwks.json"));
+const DEFAULT_AUTH_BASE = "https://ep-aged-wind-beefbjgk.neonauth.c-9.us-east-2.aws.neon.tech/djpotts/auth";
+const authBase = (process.env.NEON_AUTH_BASE_URL || DEFAULT_AUTH_BASE).replace(/\/+$/, "");
+const issuer = new URL(authBase).origin;
+const jwks = createRemoteJWKSet(new URL(authBase + "/.well-known/jwks.json"));
 
 export type StaffRole = "owner" | "manager" | "booking_coordinator" | "finance_staff" | "dj_staff";
 export type StaffUser = { id: string; authUserId: string; displayName: string; role: StaffRole };

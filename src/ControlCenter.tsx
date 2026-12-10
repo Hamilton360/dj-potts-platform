@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Activity, ArrowRight, CalendarDays, Check, CircleDollarSign, FileSignature, Headphones, LayoutDashboard, LogOut, Menu, Search, ShieldCheck, Users, X } from "lucide-react";
 import { authClient, getStaffAccessToken } from "./lib/auth";
 
@@ -13,7 +13,10 @@ export default function ControlCenter({onExit}:{onExit:()=>void}) {
   const [email,setEmail]=useState("");
   const [password,setPassword]=useState("");
   const [name,setName]=useState("");
-  const [mode,setMode]=useState<"signin"|"signup">("signin");
+  const signupEnabled=(import.meta as any).env?.VITE_STAFF_SIGNUP==="true";
+  const resetToken=typeof window!=="undefined"?new URLSearchParams(window.location.search).get("token"):null;
+  const linkProblem=typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("error")?"That reset link is invalid or has expired. Request a new one.":"";
+  const [mode,setMode]=useState<"signin"|"signup"|"forgot"|"reset">(resetToken?"reset":"signin");
   const [staff,setStaff]=useState<Staff|null>(null);
   const [signedIn,setSignedIn]=useState(false);
   const [bookings,setBookings]=useState<Booking[]>([]);
@@ -22,7 +25,7 @@ export default function ControlCenter({onExit}:{onExit:()=>void}) {
   const [search,setSearch]=useState("");
   const [busy,setBusy]=useState(false);
   const [loading,setLoading]=useState(true);
-  const [error,setError]=useState("");
+  const [error,setError]=useState(linkProblem);
   const [message,setMessage]=useState("");
   const [mobileNav,setMobileNav]=useState(false);
 
@@ -61,6 +64,23 @@ export default function ControlCenter({onExit}:{onExit:()=>void}) {
   async function submitAuth(e:React.FormEvent){
     e.preventDefault();setBusy(true);setError("");setMessage("");
     try{
+      if(mode==="forgot"){
+        const result=await authClient.requestPasswordReset({email,redirectTo:window.location.origin+"/staff"});
+        if(result.error)throw new Error(result.error.message||"Could not send the reset email.");
+        setMessage("If that email belongs to a DJ AP staff account, a reset link is on its way. Check your inbox.");
+        setMode("signin");
+        return;
+      }
+      if(mode==="reset"){
+        if(!resetToken)throw new Error("This reset link is missing its token. Request a new one.");
+        const result=await authClient.resetPassword({newPassword:password,token:resetToken});
+        if(result.error)throw new Error(result.error.message||"Password reset failed.");
+        window.history.replaceState({},"","/staff");
+        setPassword("");
+        setMessage("Password updated. Sign in with your new password.");
+        setMode("signin");
+        return;
+      }
       if(mode==="signup"){
         const result=await authClient.signUp.email({email,password,name});
         if(result.error)throw new Error(result.error.message||"Account creation failed.");
@@ -94,19 +114,21 @@ export default function ControlCenter({onExit}:{onExit:()=>void}) {
       <div className="cc-auth-card">
         <div className="cc-brand-mark"><Headphones size={22}/></div>
         <div className="cc-auth-kicker">DJ AP / PRIVATE WORKSPACE</div>
-        <h1>{mode==="signin"?"Welcome back.":"Create your account."}</h1>
-        <p>Sign in to access booking operations. Only accounts approved in the DJ AP staff directory can enter the Control Center.</p>
+        <h1>{mode==="signin"?"Welcome back.":mode==="signup"?"Create your account.":mode==="forgot"?"Reset your password.":"Choose a new password."}</h1>
+        <p>{mode==="forgot"?"Enter your staff email and we'll send you a reset link.":mode==="reset"?"Pick a new password for your DJ AP staff account.":"Sign in to access booking operations. Staff accounts are created by the DJ AP owner."}</p>
         {error&&<div className="cc-auth-error" role="alert">{error}</div>}
         {message&&<div className="cc-auth-message" role="status">{message}</div>}
         <form onSubmit={submitAuth}>
           {mode==="signup"&&<label>Display name<input required value={name} onChange={e=>setName(e.target.value)} autoComplete="name"/></label>}
-          <label>Email address<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email"/></label>
-          <label>Password<input required type="password" minLength={8} value={password} onChange={e=>setPassword(e.target.value)} autoComplete={mode==="signin"?"current-password":"new-password"}/></label>
-          <button className="cc-primary cc-auth-submit" disabled={busy}>{busy?"Please wait...":mode==="signin"?"Sign in securely":"Create account"} <ArrowRight size={16}/></button>
+          {mode!=="reset"&&<label>Email address<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email"/></label>}
+          {mode!=="forgot"&&<label>{mode==="reset"?"New password":"Password"}<input required type="password" minLength={8} value={password} onChange={e=>setPassword(e.target.value)} autoComplete={mode==="signin"?"current-password":"new-password"}/></label>}
+          <button className="cc-primary cc-auth-submit" disabled={busy}>{busy?"Please wait...":mode==="signin"?"Sign in securely":mode==="signup"?"Create account":mode==="forgot"?"Send reset link":"Save new password"} <ArrowRight size={16}/></button>
         </form>
-        <button className="cc-auth-switch" onClick={()=>{setMode(mode==="signin"?"signup":"signin");setError("");setMessage("");}}>{mode==="signin"?"Need an account? Create one":"Already registered? Sign in"}</button>
+        {mode==="signin"&&<button className="cc-auth-switch" onClick={()=>{setMode("forgot");setError("");setMessage("");}}>Forgot password?</button>}
+        {(mode==="forgot"||mode==="reset")&&<button className="cc-auth-switch" onClick={()=>{if(mode==="reset")window.history.replaceState({},"","/staff");setMode("signin");setError("");setMessage("");}}>Back to sign in</button>}
+        {signupEnabled&&(mode==="signin"||mode==="signup")&&<button className="cc-auth-switch" onClick={()=>{setMode(mode==="signin"?"signup":"signin");setError("");setMessage("");}}>{mode==="signin"?"Need an account? Create one":"Already registered? Sign in"}</button>}
         <button className="cc-auth-back" onClick={onExit}>Return to DJ AP website</button>
-        <div className="cc-auth-foot"><ShieldCheck size={15}/> Protected staff access Â· Neon Auth</div>
+        <div className="cc-auth-foot"><ShieldCheck size={15}/> Protected staff access · Neon Auth</div>
       </div>
     </main>;
   }
@@ -132,7 +154,7 @@ export default function ControlCenter({onExit}:{onExit:()=>void}) {
         {loading?<div className="cc-empty-state">Loading secure workspace...</div>:<>
           {section==="Overview"&&<><div className="cc-metrics"><article className="cc-metric"><div className="cc-metric-top"><span>New requests</span><Activity size={17}/></div><strong>{metrics.new_requests??0}</strong><small>Needs your attention</small></article><article className="cc-metric"><div className="cc-metric-top"><span>Upcoming events</span><CalendarDays size={17}/></div><strong>{metrics.upcoming_events??0}</strong><small>Confirmed bookings</small></article><article className="cc-metric"><div className="cc-metric-top"><span>Quotes to follow up</span><FileSignature size={17}/></div><strong>{metrics.quotes_to_follow_up??0}</strong><small>In the quote pipeline</small></article><article className="cc-metric"><div className="cc-metric-top"><span>Deposits received</span><CircleDollarSign size={17}/></div><strong>${((metrics.deposits_received_cents??0)/100).toFixed(2)}</strong><small>Verified recorded payments</small></article></div><section className="cc-panel cc-list-panel"><div className="cc-panel-head"><div><h2>Recent booking requests</h2><p>Latest customer inquiries from the public website</p></div><button className="cc-text-button" onClick={()=>setSection("Bookings")}>All bookings <ArrowRight size={14}/></button></div><BookingRows rows={bookings.slice(0,8)} onStatus={changeStatus}/></section></>}
           {section==="Bookings"&&<section className="cc-panel cc-list-panel"><div className="cc-panel-head"><div><h2>Booking requests</h2><p>{bookings.length} records</p></div></div><label className="cc-search"><Search size={16}/><input placeholder="Search reference, customer, event or venue..." value={search} onChange={e=>setSearch(e.target.value)}/></label><BookingRows rows={filtered} onStatus={changeStatus}/></section>}
-          {section==="Customers"&&<section className="cc-panel cc-list-panel"><div className="cc-panel-head"><div><h2>Customer directory</h2><p>{customers.length} customer records</p></div></div>{customers.length?<div className="cc-table-wrap"><table className="cc-table"><thead><tr><th>CUSTOMER</th><th>EMAIL</th><th>PHONE</th><th>BOOKINGS</th><th>LATEST EVENT</th></tr></thead><tbody>{customers.map(c=><tr key={c.id}><td><b>{c.full_name}</b></td><td>{c.email}</td><td>{c.phone}</td><td>{c.booking_count}</td><td>{c.latest_event||"â€”"}</td></tr>)}</tbody></table></div>:<div className="cc-table-empty"><Users size={25}/><b>No customer records yet</b><span>New booking inquiries will create customer records here.</span></div>}</section>}
+          {section==="Customers"&&<section className="cc-panel cc-list-panel"><div className="cc-panel-head"><div><h2>Customer directory</h2><p>{customers.length} customer records</p></div></div>{customers.length?<div className="cc-table-wrap"><table className="cc-table"><thead><tr><th>CUSTOMER</th><th>EMAIL</th><th>PHONE</th><th>BOOKINGS</th><th>LATEST EVENT</th></tr></thead><tbody>{customers.map(c=><tr key={c.id}><td><b>{c.full_name}</b></td><td>{c.email}</td><td>{c.phone}</td><td>{c.booking_count}</td><td>{c.latest_event||"—"}</td></tr>)}</tbody></table></div>:<div className="cc-table-empty"><Users size={25}/><b>No customer records yet</b><span>New booking inquiries will create customer records here.</span></div>}</section>}
         </>}
         <footer className="cc-footer"><span>DJ AP CONTROL CENTER</span><span>PRIVATE STAFF WORKSPACE</span></footer>
       </div>
